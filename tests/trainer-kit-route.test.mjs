@@ -255,8 +255,13 @@ test("un formulaire public pending est exclu mais une inscription manuelle pendi
 
 
 test("worker interne : fermé sans secret, limité au périmètre et ZIP récupéré dans Studio", async (t) => {
-  const prior = process.env.CRON_SECRET;
-  t.after(() => { if (prior === undefined) delete process.env.CRON_SECRET; else process.env.CRON_SECRET = prior; });
+  const keys = ["CRON_SECRET", "SELEN_TRAINER_KIT_PREPARE_ENABLED"];
+  const before = Object.fromEntries(keys.map((name) => [name, process.env[name]]));
+  t.after(() => { for (const name of keys) {
+    if (before[name] === undefined) delete process.env[name];
+    else process.env[name] = before[name];
+  } });
+  delete process.env.SELEN_TRAINER_KIT_PREPARE_ENABLED;
   const callWorker = (token) => worker(new Request("https://example.test/api/internal/daily/trainer-kit",
     { method:"POST", headers:{ authorization:`Bearer ${token}` } }));
   setupTrainer();
@@ -264,6 +269,8 @@ test("worker interne : fermé sans secret, limité au périmètre et ZIP récup�
   delete process.env.CRON_SECRET;
   assert.equal((await callWorker("test-secret")).status,401);
   process.env.CRON_SECRET = "test-secret";
+  assert.deepEqual(await (await callWorker("test-secret")).json(), { enabled: false });
+  process.env.SELEN_TRAINER_KIT_PREPARE_ENABLED = "true";
   assert.equal((await callWorker("nope")).status,401);
   assert.deepEqual(fixture.calls,[]);
   fixture.scope=[];

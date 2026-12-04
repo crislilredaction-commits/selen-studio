@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   deliver-approved-kits:
-    if: github.ref_name == github.event.repository.default_branch && vars.SELEN_TRAINER_KIT_SEND_WORKER_ENABLED == 'true'
+    if: github.ref_name == github.event.repository.default_branch && vars.SELEN_TRAINER_KIT_SEND_WORKER_ENABLED != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:

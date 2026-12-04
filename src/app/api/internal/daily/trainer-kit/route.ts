@@ -19,6 +19,7 @@ export async function POST(request: Request) {
   const actual = Buffer.from(request.headers.get("authorization") ?? "");
   if (actual.length !== expected.length || !timingSafeEqual(expected, actual))
     return respond({ error: "Non autorisé." }, 401);
+  if (process.env.SELEN_TRAINER_KIT_PREPARE_ENABLED !== "true") return respond({ enabled: false });
 
   // The job has no user credentials and must never expand beyond Lil's current Studio scope.
   const counts = { claimed: 0, prepared: 0, deferred: 0, failed: 0 };
