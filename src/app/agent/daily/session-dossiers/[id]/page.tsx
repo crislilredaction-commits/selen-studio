@@ -1,5 +1,7 @@
 import DailyFormationReview from "@/components/daily/DailyFormationReview";
 import Link from "next/link";
+import { isOwnerLil } from "@/lib/ownerLil";
+import { eligibleEmergencyKitSession } from "@/lib/daily/trainerEmergencyKitSession";
 import { requireSupportAgent } from "@/app/agent/api/support/_utils";
 import { getDailyOrganisationIdsForAgent } from "@/lib/server/dailyOrganisationScope";
 import { createSupabaseAdminClient } from "@/lib/server/supabaseAdmin";
@@ -13,9 +15,15 @@ export default async function SessionPreparationPage({ params }: { params: Promi
   const organisationIds = await getDailyOrganisationIdsForAgent(auth.email);
   const admin = createSupabaseAdminClient();
   const { data: session } = organisationIds.length
-    ? await admin.from("daily_sessions").select("id,organisation_id").eq("id", id).in("organisation_id", organisationIds).maybeSingle()
+    ? await admin.from("daily_sessions").select("id,organisation_id,status").eq("id", id).in("organisation_id", organisationIds).maybeSingle()
     : { data: null };
   if (!session) return <main style={{ padding: 28 }}>Session Daily introuvable dans votre périmètre.</main>;
+  const kitDraft = isOwnerLil(auth.email) && eligibleEmergencyKitSession(session.status)
+    ? await admin.from("daily_session_dossiers").select("session_id").eq("session_id", id).eq("organisation_id", session.organisation_id).maybeSingle()
+    : null;
+  const kitQueue = kitDraft?.data
+    ? await admin.from("daily_trainer_kit_drafts").select("session_id,revision").eq("session_id", id).maybeSingle()
+    : null;
   const { data: enrolments, error } = await admin
     .from("daily_session_enrolments")
     .select("id,learner_id,status,positioning_status,prerequisites_status,daily_learners(id,organisation_id,first_name,last_name,email)")
@@ -32,6 +40,15 @@ export default async function SessionPreparationPage({ params }: { params: Promi
     <DailyFormationReview sessionId={id} />
     <section style={{ maxWidth: 1040, margin: "0 auto 32px", padding: "0 28px" }}>
       <nav aria-label="Suivi de fin de session" style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 16 }}>
+        {kitDraft?.data ? <a href={`/agent/daily/session-dossiers/${encodeURIComponent(id)}/kit-secours`}>Télécharger le kit de secours (brouillon) ↓</a> : null}
+        {kitDraft?.data ? <a href={`/agent/daily/session-dossiers/${encodeURIComponent(id)}/kit-secours?format=brouillon`}>Télécharger le brouillon formateur et ses pièces ↓</a> : null}
+        {kitQueue?.data ? <form method="post" action={`/agent/daily/session-dossiers/${encodeURIComponent(id)}/kit-secours`}>
+          <button type="submit">Préparer et conserver le brouillon privé</button>
+        </form> : null}
+        {kitQueue?.data && kitQueue.data.revision > 0
+          ? <a href={`/agent/daily/session-dossiers/${encodeURIComponent(id)}/kit-secours?format=version`}>Télécharger la version conservée ↓</a> : null}
+        {kitQueue?.data
+          ? <a href={`/agent/daily/session-dossiers/${encodeURIComponent(id)}/kit-secours/accord`}>Vérifier les formateurs et approuver les e-mails du kit →</a> : null}
         <Link href={`/agent/daily/session-dossiers/${id}/evaluation`}>Évaluation finale des acquis →</Link>
         <Link href={`/agent/daily/session-dossiers/${id}/satisfaction`}>Satisfaction et retours →</Link>
       </nav>

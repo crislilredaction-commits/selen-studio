@@ -1,0 +1,28 @@
+name: Prepare private trainer kits
+
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: daily-trainer-kit-preparation
+  cancel-in-progress: false
+
+jobs:
+  prepare-private-kits:
+    if: github.ref_name == github.event.repository.default_branch && vars.SELEN_TRAINER_KIT_WORKER_ENABLED != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Materialise due private drafts (no delivery)
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SELEN_STUDIO_BASE_URL: ${{ secrets.SELEN_STUDIO_BASE_URL }}
+        run: |
+          test -n "$CRON_SECRET"
+          case "$SELEN_STUDIO_BASE_URL" in https://*) ;; *) exit 1 ;; esac
+          curl --silent --show-error --fail --max-time 70 -X POST "${SELEN_STUDIO_BASE_URL%/}/api/internal/daily/trainer-kit" \
+            -H "Authorization: Bearer $CRON_SECRET"
