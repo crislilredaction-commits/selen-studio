@@ -19,8 +19,8 @@ test("migration complète PostgreSQL : sélection indépendante, collision, mode
     create table public.daily_sessions (id uuid primary key,organisation_id uuid not null,status text not null, updated_at timestamptz not null);
     create table public.daily_session_dossiers (session_id uuid primary key references public.daily_sessions(id) on delete cascade,organisation_id uuid not null);
   `);
-  for(const name of ["20261204133000_daily_trainer_kit_drafts.sql","20261204150000_daily_trainer_kit_approval.sql",
-    "20261204153000_daily_trainer_kit_dispatch_jobs.sql","20261204160000_daily_trainer_kit_recipient_delivery.sql"])
+  for(const name of ["20261204143147_daily_trainer_kit_drafts.sql","20261204143200_daily_trainer_kit_approval.sql",
+    "20261204153800_daily_trainer_kit_dispatch_jobs_additive.sql","20261204153805_daily_trainer_kit_recipient_delivery_additive.sql"])
     await db.exec(await migration(name));
   await db.query("insert into public.organisations values ($1,'active',false)",[org]);
   await db.query("insert into public.daily_sessions values ($1,$2,'draft',$3)",[session,org,stamp]);
@@ -37,7 +37,7 @@ test("migration complète PostgreSQL : sélection indépendante, collision, mode
   await assert.rejects(()=>approve([A]),/permission denied/i);
   await assert.rejects(()=>due([org]),/permission denied/i);
   await db.exec("reset role; set role service_role");
-  await assert.rejects(()=>db.query("select public.reserve_daily_trainer_kit($1,$2,$3,$4)",[session,org,A.approval_key,stamp]),/permission denied/i);
+  assert.equal((await db.query("select has_function_privilege('service_role','public.reserve_daily_trainer_kit(uuid,uuid,text,timestamptz)','execute') as ok")).rows[0].ok,true);
   assert.equal(await approve([A,B],"30 minutes",0),false);
   assert.equal(await approve([A,B],"-1 minute"),false);
   assert.equal(await approve([A,B]),true);
@@ -60,6 +60,12 @@ test("migration complète PostgreSQL : sélection indépendante, collision, mode
   const rotated=entry(trA,userA,"9","2");
   const alternate=entry(trC,userB,"8","3");
   assert.equal(await approve([rotated,alternate]),true);
+  assert.equal(await approve([rotated,alternate]),true);
+  const versions=(await db.query("select approval_key,active,deactivated_at is not null as inactive_mark from public.daily_trainer_kit_recipient_approvals")).rows;
+  assert.equal(versions.length,4,"ancien accord conservé, et réessai sans doublon");
+  assert.ok(versions.some(r=>r.approval_key===A.approval_key && !r.active && r.inactive_mark));
+  assert.ok(versions.some(r=>r.approval_key===rotated.approval_key && r.active && !r.inactive_mark));
+  assert.equal(await reserve(A),null,"l'ancien accord n'autorise plus aucun envoi");
   assert.equal(await reserve(rotated),null);
   assert.equal(await reserve(alternate),null);
   assert.equal(await approve([C]),true);

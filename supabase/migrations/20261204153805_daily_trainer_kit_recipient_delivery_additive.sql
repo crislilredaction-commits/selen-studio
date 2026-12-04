@@ -1,5 +1,6 @@
 -- Multi-trainer consent is explicit and is never inferred from old single-recipient consent.
 create table public.daily_trainer_kit_recipient_approvals (
+  id uuid primary key default gen_random_uuid(),
   session_id uuid not null references public.daily_trainer_kit_drafts(session_id) on delete cascade,
   trainer_id uuid not null, user_id uuid not null,
   email_hash text not null check (email_hash ~ '^[0-9a-f]{64}$'),
@@ -9,11 +10,15 @@ create table public.daily_trainer_kit_recipient_approvals (
   approved_by uuid not null, approved_at timestamptz not null default now(),
   earliest_at timestamptz not null, cutoff_at timestamptz not null,
   next_check_at timestamptz not null default now(),
-  primary key (session_id,trainer_id),
-  unique (session_id,user_id), unique (session_id,email_hash),
+  active boolean not null default true,
+  deactivated_at timestamptz,
+  check (active = (deactivated_at is null)),
   check (earliest_at < cutoff_at and approved_at < cutoff_at)
 );
-create index daily_trainer_recipient_due_idx on public.daily_trainer_kit_recipient_approvals(next_check_at,cutoff_at,session_id);
+create unique index trainer_kit_active_approval_profile on public.daily_trainer_kit_recipient_approvals(session_id,trainer_id) where active;
+create unique index trainer_kit_active_approval_user on public.daily_trainer_kit_recipient_approvals(session_id,user_id) where active;
+create unique index trainer_kit_active_approval_email on public.daily_trainer_kit_recipient_approvals(session_id,email_hash) where active;
+create index daily_trainer_recipient_due_idx on public.daily_trainer_kit_recipient_approvals(next_check_at,cutoff_at,session_id) where active;
 create table public.daily_trainer_kit_recipient_attempts (
   token uuid primary key default gen_random_uuid(),
   -- No FK: the opaque deduplication marker must not block or disappear on deletion.
@@ -47,7 +52,8 @@ begin
       and q.fingerprint=p_archive_sha and s.updated_at=p_updated_at and s.status in ('draft','ready')
     for update of q;
   if not found then return false; end if;
-  delete from public.daily_trainer_kit_recipient_approvals where session_id=p_session_id
+  update public.daily_trainer_kit_recipient_approvals set active=false,deactivated_at=now()
+    where session_id=p_session_id and active
     and not exists(select 1 from jsonb_to_recordset(p_entries) as j(trainer_id uuid,approval_key text)
       where j.trainer_id=daily_trainer_kit_recipient_approvals.trainer_id
         and j.approval_key=daily_trainer_kit_recipient_approvals.approval_key);
@@ -55,7 +61,7 @@ begin
     (session_id,trainer_id,user_id,email_hash,approval_key,revision,archive_sha,approved_by,earliest_at,cutoff_at)
   select p_session_id,j.trainer_id,j.user_id,j.email_hash,j.approval_key,p_revision,p_archive_sha,p_actor,p_earliest,p_cutoff
   from jsonb_to_recordset(p_entries) as j(trainer_id uuid,user_id uuid,email_hash text,approval_key text)
-  on conflict (session_id,trainer_id) do nothing;
+  on conflict (session_id,trainer_id) where active do nothing;
   return true;
 end;
 $$;
@@ -76,7 +82,7 @@ begin
     join public.daily_session_dossiers d on d.session_id=a.session_id
     join public.daily_sessions s on s.id=d.session_id and s.organisation_id=d.organisation_id
     join public.organisations o on o.id=d.organisation_id
-  where a.session_id=p_session_id and a.trainer_id=p_trainer_id and a.approval_key=p_approval_key
+  where a.active and a.session_id=p_session_id and a.trainer_id=p_trainer_id and a.approval_key=p_approval_key
     and d.organisation_id=p_organisation_id and s.updated_at=p_updated_at and s.status in ('draft','ready')
     and o.status <> 'archived' and not coalesce(o.client_notifications_paused,false)
     and a.earliest_at <= clock_timestamp() and clock_timestamp() < a.cutoff_at
@@ -105,7 +111,7 @@ with due as (
     join public.daily_session_dossiers d on d.session_id=a.session_id
     join public.daily_sessions s on s.id=d.session_id and s.organisation_id=d.organisation_id
     join public.organisations o on o.id=d.organisation_id
-  where a.next_check_at <= now() and a.earliest_at <= now() and now() < a.cutoff_at
+  where a.active and a.next_check_at <= now() and a.earliest_at <= now() and now() < a.cutoff_at
     and d.organisation_id=any(p_organisation_ids) and s.status in ('draft','ready')
     and o.status <> 'archived' and not coalesce(o.client_notifications_paused,false)
     and not exists(select 1 from public.daily_trainer_kit_recipient_attempts t where t.session_id=a.session_id
@@ -116,7 +122,7 @@ with due as (
   for update of a skip locked
 )
 update public.daily_trainer_kit_recipient_approvals a set next_check_at=now()+ interval '30 minutes'
-from due where a.session_id=due.session_id and a.trainer_id=due.trainer_id
+from due where a.active and a.session_id=due.session_id and a.trainer_id=due.trainer_id
 returning a.session_id,due.organisation_id,a.trainer_id;
 $$;
 
@@ -128,6 +134,3 @@ grant execute on function public.approve_daily_trainer_kit_recipients(uuid,uuid,
   public.reserve_daily_trainer_kit_recipient(uuid,uuid,uuid,text,timestamptz,text),
   public.finish_daily_trainer_kit_recipient(uuid,uuid,text,text),public.list_due_daily_trainer_kit_recipient_jobs(uuid[])
 to service_role;
-
--- Fence any old deployment while the opt-in worker is off during rollout.
-revoke execute on function public.reserve_daily_trainer_kit(uuid,uuid,text,timestamptz) from service_role;

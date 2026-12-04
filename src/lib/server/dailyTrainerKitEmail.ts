@@ -32,7 +32,7 @@ export async function tryCurrentTrainerKitEmail(sessionId: string, scope: string
       return readCurrentTrainerKitReview(sessionId,scope.filter((id) => currentScope.includes(id)),trainerId);
     },
     readApprovedKey: async () => {
-      const row = await admin.from("daily_trainer_kit_recipient_approvals").select("approval_key").eq("session_id",sessionId).eq("trainer_id",trainerId).maybeSingle();
+      const row = await admin.from("daily_trainer_kit_recipient_approvals").select("approval_key").eq("session_id",sessionId).eq("trainer_id",trainerId).eq("active",true).maybeSingle();
       if (row.error) throw new Error("Accord indisponible.");
       return row.data?.approval_key ?? null;
     },

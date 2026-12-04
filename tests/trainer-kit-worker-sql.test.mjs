@@ -21,8 +21,8 @@ test("PostgreSQL : activation privée, baux bornés, réessais et exclusion des 
       organisation_id uuid not null
     );
   `);
-  await db.exec(await migration("20261204133000_daily_trainer_kit_drafts.sql"));
-  await db.exec(await migration("20261204143000_daily_trainer_kit_worker.sql"));
+  await db.exec(await migration("20261204143147_daily_trainer_kit_drafts.sql"));
+  await db.exec(await migration("20261204143159_daily_trainer_kit_worker.sql"));
   const seed = async (n, orgId, status = "draft", until = null) => {
     await db.query("insert into public.daily_sessions values ($1,$2,$3,$4)",[id(n),orgId,status,until]);
     await db.query("insert into public.daily_session_dossiers values ($1,$2)",[id(n),orgId]);

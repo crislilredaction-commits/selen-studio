@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
-const migration = await readFile(new URL("../supabase/migrations/20261204133000_daily_trainer_kit_drafts.sql", import.meta.url), "utf8");
+const migration = await readFile(new URL("../supabase/migrations/20261204143147_daily_trainer_kit_drafts.sql", import.meta.url), "utf8");
 const id = "01724ba3-fcad-47a2-9972-f3b4b1f37f13";
 const old = "01724ba3-fcad-47a2-9972-f3b4b1f37f99";
 const org = "01724ba3-fcad-47a2-9972-f3b4b1f37f14";

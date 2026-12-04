@@ -43,8 +43,7 @@ grant execute on function public.list_due_daily_trainer_kit_deliveries(uuid[]) t
 -- Opaque acknowledgement only. "Accepted" is not proof of inbox delivery.
 alter table public.daily_trainer_kit_send_attempts
   add column provider_id text check(provider_id ~ '^[A-Za-z0-9_-]{1,128}$');
-drop function public.finish_daily_trainer_kit(uuid,uuid,text);
-create function public.finish_daily_trainer_kit(p_session_id uuid, p_token uuid, p_state text, p_provider_id text default null)
+create function public.finish_daily_trainer_kit_with_receipt(p_session_id uuid, p_token uuid, p_state text, p_provider_id text)
 returns boolean language plpgsql security definer set search_path = '' as $$
 begin
   if p_state not in ('accepted','uncertain','skipped') or
@@ -55,5 +54,5 @@ begin
   return found;
 end;
 $$;
-revoke all on function public.finish_daily_trainer_kit(uuid,uuid,text,text) from public, anon, authenticated;
-grant execute on function public.finish_daily_trainer_kit(uuid,uuid,text,text) to service_role;
+revoke all on function public.finish_daily_trainer_kit_with_receipt(uuid,uuid,text,text) from public, anon, authenticated;
+grant execute on function public.finish_daily_trainer_kit_with_receipt(uuid,uuid,text,text) to service_role;

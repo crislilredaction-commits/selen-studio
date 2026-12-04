@@ -22,9 +22,9 @@ test("PostgreSQL : sélection livraison ciblée, org silencieuse et clôture de 
       session_id uuid primary key references public.daily_sessions(id) on delete cascade, organisation_id uuid not null
     );
   `);
-  await db.exec(await migration("20261204133000_daily_trainer_kit_drafts.sql"));
-  await db.exec(await migration("20261204150000_daily_trainer_kit_approval.sql"));
-  await db.exec(await migration("20261204153000_daily_trainer_kit_dispatch_jobs.sql"));
+  await db.exec(await migration("20261204143147_daily_trainer_kit_drafts.sql"));
+  await db.exec(await migration("20261204143200_daily_trainer_kit_approval.sql"));
+  await db.exec(await migration("20261204153800_daily_trainer_kit_dispatch_jobs_additive.sql"));
   await db.query("insert into public.organisations values ($1,'active',true)",[org]);
   await db.query("insert into public.daily_sessions values ($1,$2,'draft',$3)",[id,org,revisionTime]);
   await db.query("insert into public.daily_session_dossiers values ($1,$2)",[id,org]);
@@ -43,6 +43,9 @@ test("PostgreSQL : sélection livraison ciblée, org silencieuse et clôture de 
   const token=await claim();
   assert.ok(token);
   await db.query("select public.finish_daily_trainer_kit($1,$2,'uncertain')",[id,token]);
+  assert.deepEqual((await db.query("select state,provider_id from public.daily_trainer_kit_send_attempts")).rows,[{state:"uncertain",provider_id:null}]);
+  assert.equal((await db.query("select has_function_privilege('service_role','public.finish_daily_trainer_kit(uuid,uuid,text)','execute') as ok")).rows[0].ok,true);
+  assert.equal((await db.query("select has_function_privilege('service_role','public.finish_daily_trainer_kit_with_receipt(uuid,uuid,text,text)','execute') as ok")).rows[0].ok,true);
   await db.query("update public.daily_trainer_kit_approvals set next_check_at=now()-interval '1 minute'");
   assert.deepEqual(await due([org]),[],"un résultat incertain ne part plus");
 });

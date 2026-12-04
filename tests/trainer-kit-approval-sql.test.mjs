@@ -21,8 +21,8 @@ test("PostgreSQL : accord atomique avant échéance, protection anti-doublon et 
       session_id uuid primary key references public.daily_sessions(id) on delete cascade, organisation_id uuid not null
     );
   `);
-  await db.exec(await migration("20261204133000_daily_trainer_kit_drafts.sql"));
-  await db.exec(await migration("20261204150000_daily_trainer_kit_approval.sql"));
+  await db.exec(await migration("20261204143147_daily_trainer_kit_drafts.sql"));
+  await db.exec(await migration("20261204143200_daily_trainer_kit_approval.sql"));
   await db.query("insert into public.daily_sessions values ($1,$2,'draft',$3)",[id,org,revisionTime]);
   await db.query("insert into public.daily_session_dossiers values ($1,$2)",[id,org]);
   assert.equal((await db.query("select public.freeze_daily_trainer_kit($1,$2,0,$3,'QUJD') as ok",[id,org,archive])).rows[0].ok,true);
