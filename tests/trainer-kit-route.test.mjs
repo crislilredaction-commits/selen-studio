@@ -184,17 +184,28 @@ test("le brouillon identifie un seul destinataire confirmé et la pièce jointe 
   assert.ok(fixture.calls.some(x=>x[0]==="eq" && x[1]==="daily_trainer_profiles" && x[2]==="organisation_id" && x[3]===org));
 });
 
-test("l’archive reste disponible mais aucun brouillon ne sort sans une affectation non ambiguë et un compte vérifié", async () => {
+test("brouillon privé imprimable sans formateur vérifié, aucune candidature à l’envoi", async () => {
+  const read = async () => {
+    const response=await draft();
+    assert.equal(response.status,200);
+    assert.match(response.headers.get("cache-control"),/private, no-store/);
+    const zip=new PizZip(new Uint8Array(await response.arrayBuffer()));
+    const manifest=JSON.parse(zip.file("destinataires.json").asText());
+    assert.match(zip.file("BROUILLON-A-VALIDER.txt").asText(),/Aucun formateur vérifié/);
+    const inner=Object.keys(zip.files).find((file)=>file.startsWith("Kit_secours_"));
+    assert.equal(Object.keys(new PizZip(zip.file(inner).asUint8Array()).files).filter(x=>x.endsWith(".pdf")).length,7);
+    return manifest;
+  };
   fixture=make();
-  assert.equal((await draft()).status,409);
+  assert.deepEqual(await read(),{versions:[],blocked:[]});
   assert.equal((await request()).status,200);
   setupTrainer(); fixture.session.trainer_ids.push("01724ba3-fcad-47a2-9972-f3b4b1f37f15");
   assert.equal((await draft()).status,200,"sans bloquer le formateur vérifié");
   setupTrainer(); fixture.identity.email="other@example.test";
-  assert.equal((await draft()).status,409);
+  assert.deepEqual((await read()).versions,[]);
   setupTrainer(); fixture.identity.email_confirmed_at=null;
-  assert.equal((await draft()).status,409);
-  setupTrainer(); fixture.auth.email="autre-agent@example.test";
+  assert.deepEqual((await read()).versions,[]);
+  fixture.auth.email="autre-agent@example.test";
   assert.equal((await draft()).status,403);
 });
 

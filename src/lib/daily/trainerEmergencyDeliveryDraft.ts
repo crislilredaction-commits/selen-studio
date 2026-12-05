@@ -49,6 +49,7 @@ export function createMultiTrainerEmergencyDeliveryDraft(input: {
   pack.file("destinataires.json",JSON.stringify({versions,blocked:input.blocked},null,2),date);
   pack.file("BROUILLON-A-VALIDER.txt",[
     "BROUILLON INTERNE — AUCUN ENVOI. Validation explicite requise.",
+    ...(!versions.length ? ["Aucun formateur vérifié : pièces disponibles uniquement pour contrôle interne."] : []),
     ...versions.flatMap((m) => ["Destinataire individuel : "+m.to,"Objet : "+m.subject,m.body,""]),
     ...input.blocked.map((m) => "Non vérifié, aucun envoi : "+m.name),
   ].join("\n"),date);

@@ -95,7 +95,9 @@ export async function materialiseDailyTrainerKit({
       }
       recipients.push({trainerId,userId:trainer.user_id,email,name});
     }
-    if (!recipients.length && format !== "controle") return fail("Aucun formateur affecté n’a un compte professionnel vérifié. Aucun envoi possible.",409);
+    // Only a delivery candidate needs a verified recipient. A private, read-only
+    // preview can always be built; keep retrying unverified queues rather than freezing them.
+    if (!recipients.length && (freeze || frozen)) return fail("Aucun formateur affecté n’a un compte professionnel vérifié. Aucun envoi possible.",409);
   }
   const org = organisation.data;
   const course = formation.data;
