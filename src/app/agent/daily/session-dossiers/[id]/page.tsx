@@ -1,3 +1,4 @@
+import DailySessionScheduleReview from "@/components/daily/DailySessionScheduleReview";
 import DailyFormationReview from "@/components/daily/DailyFormationReview";
 import Link from "next/link";
 import { isOwnerLil } from "@/lib/ownerLil";
@@ -15,9 +16,12 @@ export default async function SessionPreparationPage({ params }: { params: Promi
   const organisationIds = await getDailyOrganisationIdsForAgent(auth.email);
   const admin = createSupabaseAdminClient();
   const { data: session } = organisationIds.length
-    ? await admin.from("daily_sessions").select("id,organisation_id,status").eq("id", id).in("organisation_id", organisationIds).maybeSingle()
+    ? await admin.from("daily_sessions").select("id,organisation_id,status,formation_id,start_date,end_date,schedule_blocks").eq("id", id).in("organisation_id", organisationIds).maybeSingle()
     : { data: null };
   if (!session) return <main style={{ padding: 28 }}>Session Daily introuvable dans votre périmètre.</main>;
+  const scheduleFormation = session.formation_id
+    ? await admin.from("daily_formations").select("duration_hours").eq("id", session.formation_id).eq("organisation_id", session.organisation_id).maybeSingle()
+    : null;
   const kitDraft = isOwnerLil(auth.email) && eligibleEmergencyKitSession(session.status)
     ? await admin.from("daily_session_dossiers").select("session_id").eq("session_id", id).eq("organisation_id", session.organisation_id).maybeSingle()
     : null;
@@ -39,6 +43,8 @@ export default async function SessionPreparationPage({ params }: { params: Promi
   return <>
     <DailyFormationReview sessionId={id} />
     <section style={{ maxWidth: 1040, margin: "0 auto 32px", padding: "0 28px" }}>
+      <DailySessionScheduleReview startDate={session.start_date} endDate={session.end_date} scheduleBlocks={session.schedule_blocks}
+        durationHours={scheduleFormation?.data?.duration_hours} unavailable={Boolean(scheduleFormation?.error)} />
       <nav aria-label="Suivi de fin de session" style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 16 }}>
         {kitDraft?.data ? <a href={`/agent/daily/session-dossiers/${encodeURIComponent(id)}/kit-secours`}>Télécharger le kit de secours (brouillon) ↓</a> : null}
         {kitDraft?.data ? <a href={`/agent/daily/session-dossiers/${encodeURIComponent(id)}/kit-secours?format=brouillon`}>Télécharger le brouillon formateur et ses pièces ↓</a> : null}

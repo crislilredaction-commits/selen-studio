@@ -1,3 +1,4 @@
+import DailySessionScheduleReview from "@/components/daily/DailySessionScheduleReview";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { createSupabaseAdminClient } from "@/lib/server/supabaseAdmin";
@@ -101,7 +102,7 @@ export default async function SessionClosurePage({ params }: Props) {
   const admin = createSupabaseAdminClient();
   const { data: session, error: sessionError } = await admin
     .from("daily_sessions")
-    .select("id,organisation_id,formation_id,internal_reference,start_date,end_date")
+    .select("id,organisation_id,formation_id,internal_reference,start_date,end_date,schedule_blocks")
     .eq("id", id)
     .maybeSingle();
   if (sessionError) throw new Error("Lecture de la session indisponible.");
@@ -119,9 +120,11 @@ export default async function SessionClosurePage({ params }: Props) {
   if (dossierError || itemsError) throw new Error("Lecture du dossier de clôture indisponible.");
   if (!dossier) return <main style={{ padding: 28 }}>Dossier introuvable.</main>;
 
-  const [{ data: org }, { data: formation }] = await Promise.all([
+  const [{ data: org }, { data: formation, error: formationError }] = await Promise.all([
     admin.from("organisations").select("name").eq("id", session.organisation_id).maybeSingle(),
-    admin.from("daily_formations").select("title").eq("id", session.formation_id).eq("organisation_id", session.organisation_id).maybeSingle(),
+    session.formation_id
+      ? admin.from("daily_formations").select("title,duration_hours").eq("id", session.formation_id).eq("organisation_id", session.organisation_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
 
   const closureItem = (items ?? []).find((item) => item.item_key === "selen_closure_review");
@@ -140,6 +143,8 @@ export default async function SessionClosurePage({ params }: Props) {
         {formation?.title ?? "Session Daily"} · {org?.name ?? "OF"} · {session.internal_reference || "Sans référence"}
       </p>
 
+      <DailySessionScheduleReview startDate={session.start_date} endDate={session.end_date} scheduleBlocks={session.schedule_blocks}
+        durationHours={formation?.duration_hours} unavailable={Boolean(formationError)} />
       <SelenCard>
         <SelenCardTitle>{archived ? "Dossier archivé" : completed ? "Dossier clôturé" : ready ? "Dossier prêt à clôturer" : "Clôture impossible pour le moment"}</SelenCardTitle>
         {closed ? (
