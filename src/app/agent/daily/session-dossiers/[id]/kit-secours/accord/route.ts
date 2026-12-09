@@ -16,7 +16,10 @@ const privateHeaders = {
   "Referrer-Policy":"no-referrer",
 };
 function reply(body: string, status = 200, html = false) {
-  return new Response(body, {status, headers: {...privateHeaders, "Content-Type":html ? "text/html; charset=utf-8":"text/plain; charset=utf-8"}});
+  // The approval page submits a same-origin form. A no-referrer document
+  // makes its form POST serialize Origin as null under Fetch.
+  const referrerPolicy = html ? "strict-origin" : privateHeaders["Referrer-Policy"];
+  return new Response(body, {status, headers: {...privateHeaders, "Referrer-Policy": referrerPolicy, "Content-Type":html ? "text/html; charset=utf-8":"text/plain; charset=utf-8"}});
 }
 const esc = (x:string) => x.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 
