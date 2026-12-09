@@ -314,6 +314,7 @@ test("fiche Studio → accord exact → seul le ZIP intérieur atteint le transp
   assert.equal((await POST(new Request("https://example.test/kit-secours",{method:"POST",headers:{origin:"https://example.test"}}),context)).status,200);
   const reviewResponse=await review(new Request(base),context);
   assert.equal(reviewResponse.status,200);
+  assert.equal(reviewResponse.headers.get("referrer-policy"),"strict-origin");
   const html=await reviewResponse.text();
   assert.match(html,/prof@example\.test/);
   const key=html.match(/name="approval" value="([a-f0-9]{64})"/)[1];
