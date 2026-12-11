@@ -3,7 +3,7 @@ import Link from "next/link";
 function DailyQuickLinks() {
   return (
     <nav aria-label="Accès rapides Daily" style={{ display: "flex", flexWrap: "wrap", gap: 16, marginTop: 16 }}>
-      <Link href="/agent/daily/sessions" prefetch={false}>Ouvrir les sessions</Link>
+      <Link href="/agent/daily/planning" prefetch={false}>Ouvrir les sessions</Link>
       <Link href="/agent/daily/organisations" prefetch={false}>Ouvrir les organismes</Link>
       <Link href="/agent/daily/candidatures" prefetch={false}>Ouvrir les candidatures</Link>
     </nav>
