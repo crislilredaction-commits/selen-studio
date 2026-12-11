@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DailyDashboardStatus } from "./DailyDashboardStatus";
 import ManualDailyTaskDisposition from "@/components/daily/ManualDailyTaskDisposition";
 import { createSupabaseAdminClient } from "@/lib/server/supabaseAdmin";
 import { requireSupportAgent } from "@/app/agent/api/support/_utils";
@@ -38,8 +39,8 @@ export default async function AgentDailyPage({ searchParams }: Props) {
   let followups;
   try {
     [tasks, followups] = await Promise.all([getDailyPilotageTasks(), getStudioClientFollowups(staff, { dailyOnly: true })]);
-  } catch (error) {
-    return <main className="daily-page" style={s.page}><p style={s.error}>Impossible de charger le pilotage Daily : {error instanceof Error ? error.message : "erreur inconnue"}</p></main>;
+  } catch {
+    return <DailyDashboardStatus unavailable />;
   }
 
   const params = await searchParams;
