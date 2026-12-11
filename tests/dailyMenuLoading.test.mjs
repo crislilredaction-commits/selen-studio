@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
+import { DAILY_STUDIO_NAV_GROUPS } from "../src/lib/daily/dailyStudioNavigation.mjs";
 const daily = new URL("../src/app/agent/daily/", import.meta.url);
 const file = name => readFile(new URL(name, daily), "utf8");
 
@@ -10,8 +11,11 @@ test("le segment Daily a un état de chargement accessible et des liens directs"
   assert.match(fallback, /export default function Loading\(\)/);
   assert.match(fallback, /<DailyDashboardStatus\s*\/>/);
   assert.match(status, /role="status"/);
-  for (const route of ["sessions", "organisations", "candidatures"]) {
-    assert.match(status, new RegExp(`href="/agent/daily/${route}"`));
+  for (const label of ["Sessions", "Organismes", "Candidatures"]) {
+    const href = DAILY_STUDIO_NAV_GROUPS.find(group => group.label === label)?.links[0]?.href;
+    assert.ok(href?.startsWith("/agent/daily/"), label);
+    assert.ok(status.includes(`href="${href}"`), href);
+    await access(new URL(`${href.slice("/agent/daily/".length)}/page.tsx`, daily));
   }
   assert.doesNotMatch(fallback + status, /from\(["']|createSupabase|requireSupportAgent|cookies\(/);
 });
