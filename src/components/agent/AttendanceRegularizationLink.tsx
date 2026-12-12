@@ -5,6 +5,8 @@ import { buildAttendanceRegularizationEmail } from "@/lib/daily/attendanceRegula
 
 export default function AttendanceRegularizationLink({ url, expiresAt, learnerName, learnerEmail, slotLabel, sessionId, enrolmentId, slotId, correction }: { url: string | null; expiresAt?: string | null; learnerName: string; learnerEmail?: string | null; slotLabel: string; sessionId: string; enrolmentId: string; slotId: string; correction?: { version: number; reason?: string | null } | null }) {
   const [feedback, setFeedback] = useState("");
+  const [personalLink, setPersonalLink] = useState<{ url: string; email: string } | null>(null);
+  const [creating, setCreating] = useState(false);
   const [recipientEmail, setRecipientEmail] = useState(learnerEmail ?? "");
   const [confirmedRecipient, setConfirmedRecipient] = useState(false);
   const [simulating, setSimulating] = useState(false);
@@ -51,7 +53,30 @@ export default function AttendanceRegularizationLink({ url, expiresAt, learnerNa
     }
   }
 
-  if (!url && !correction) return <p style={{ margin: "5px 0 0", fontSize: 11, color: "var(--selen-text3)" }}>Accès apprenant inactif, expiré ou sans échéance : renouvelle d’abord son accès personnel.</p>;
+  async function createScopedLink() {
+    setFeedback("");
+    setCreating(true);
+    try {
+      const response = await fetch("/agent/api/daily/attendance-regularization/create-link", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, enrolmentId, slotId }),
+      });
+      const result = await response.json() as { url?: string; email?: string; error?: string };
+      if (!response.ok || !result.url || !result.email) throw new Error(result.error || "Création indisponible.");
+      setPersonalLink({ url: result.url, email: result.email });
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : "Création indisponible.");
+    } finally { setCreating(false); }
+  }
+  if (!url && !correction) return <div style={{ marginTop: 7 }}>
+    <p style={{ margin: "5px 0", fontSize: 11, color: "var(--selen-text3)" }}>
+      Le lien ne donne accès qu’à cette signature pendant 48 h. Aucun email ne sera envoyé.
+    </p>
+    {personalLink
+      ? <><p>Destinataire à vérifier : {personalLink.email}</p><button type="button" onClick={() => void copy(personalLink.url, "Lien copié. Aucun email envoyé.")}>Copier le lien de signature</button></>
+      : <button type="button" disabled={creating || !learnerEmail} onClick={() => void createScopedLink()}>{creating ? "Création…" : "Créer le lien pour ce créneau"}</button>}
+    {feedback ? <p role="status">{feedback}</p> : null}
+  </div>;
 
   return <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 7 }}>
     {url ? <button type="button" onClick={() => void copy(url, "Lien copié. Vérifie le destinataire avant de l’envoyer.")} style={{ minHeight: 34 }}>Copier le lien personnel</button> : null}
@@ -68,3 +93,4 @@ export default function AttendanceRegularizationLink({ url, expiresAt, learnerNa
     {feedback ? <span role="status" style={{ flexBasis: "100%", fontSize: 11, color: "var(--selen-text2)" }}>{feedback}</span> : null}
   </div>;
 }
+
