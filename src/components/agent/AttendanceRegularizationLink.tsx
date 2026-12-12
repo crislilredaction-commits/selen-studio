@@ -73,7 +73,7 @@ export default function AttendanceRegularizationLink({ url, expiresAt, learnerNa
       Le lien ne donne accès qu’à cette signature pendant 48 h. Aucun email ne sera envoyé.
     </p>
     {personalLink
-      ? <><p>Destinataire à vérifier : {personalLink.email}</p><button type="button" onClick={() => void copy(personalLink.url, "Lien copié. Aucun email envoyé.")}>Copier le lien de signature</button></>
+      ? <><p>Destinataire à vérifier : {personalLink.email}</p><label style={{ display: "grid", gap: 4 }}>Lien de signature<input type="url" readOnly value={personalLink.url} onFocus={(event) => event.currentTarget.select()} /></label><button type="button" onClick={() => void copy(personalLink.url, "Lien copié. Aucun email envoyé.")}>Copier le lien de signature</button></>
       : <button type="button" disabled={creating || !learnerEmail} onClick={() => void createScopedLink()}>{creating ? "Création…" : "Créer le lien pour ce créneau"}</button>}
     {feedback ? <p role="status">{feedback}</p> : null}
   </div>;
