@@ -16,12 +16,17 @@ test("the Studio preview read model is server-only, immutable and bounded",async
     for(const role of ["anon","authenticated"]){
       await db.exec("set role "+role);
       await assert.rejects(insert(),{code:"42501"});
+      await assert.rejects(db.exec("select public.prune_expired_daily_attendance_reminder_previews()"),{code:"42501"});
       await assert.rejects(db.exec("select * from public.daily_attendance_reminder_review_previews"),{code:"42501"});
     }
     await db.exec("set role service_role");
     assert.equal((await insert()).rows.length,1);
+    await assert.rejects(insert(),{code:"23505"});
     args[5]="https://www.selen-editions.fr/daily/portail/apprenant/fixture";
     await assert.rejects(insert(),{code:"23514"});
     await assert.rejects(db.exec("update public.daily_attendance_reminder_review_previews set subject='Modifié'"),{code:"42501"});
+    assert.equal((await db.query("select public.prune_expired_daily_attendance_reminder_previews() as purged")).rows[0].purged,0);
+    await db.exec("reset role; update public.daily_attendance_reminder_review_previews set created_at=now()-interval '31 minutes', expires_at=now()-interval '1 minute'; set role service_role;");
+    assert.equal((await db.query("select public.prune_expired_daily_attendance_reminder_previews() as purged")).rows[0].purged,1);
   }finally{await db.close();}
 });
