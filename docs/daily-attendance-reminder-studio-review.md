@@ -1,8 +1,8 @@
 # Relance d’émargement : validation Studio (brouillon)
   
 Ce lot n'envoie aucun e-mail et n'installe aucun déclencheur. La route est fermée
-par défaut et son lien n'est pas ajouté à l'interface tant que l'écran de
-préparation et le test de bout en bout ne sont pas validés. Elle dépend du
+par défaut et son lien dans la fiche de session reste caché tant que le
+commutateur Studio et le secret serveur ne sont pas configurés. Elle dépend du
 registre serveur de la PR Vitrine #531. Ne pas appliquer les migrations en
 production avant la recette conjointe.
 
