@@ -67,3 +67,19 @@ test("expired, altered, forged and malformed forms cannot be approved",async()=>
   const privateLink=setup({snapshot:{display_text:"https://www.selen-editions.fr/daily/portail/apprenant/invalid"}});
   assert.equal((await privateLink.route.GET(request(),ctx)).status,409);
 });
+
+test("a stale owner tab returns safely to the scoped list without recording approval",async()=>{
+  const f=setup();const proof=await preview(f);
+  f.snapshot.expires_at=new Date(Date.now()-1000).toISOString();
+  const expired=await f.route.POST(request("approval="+proof),ctx);
+  assert.equal(expired.status,409);
+  assert.equal(expired.headers.get("cache-control"),"private, no-store, max-age=0");
+  const html=await expired.text();
+  assert.ok(html.includes('href="/agent/daily/session-dossiers/'+session+'/relances"'));
+  assert.match(html,/Aucun nouvel accord/);
+  assert.doesNotMatch(html,/<form|formation@example|name="approval"/);
+  assert.equal(f.calls.records.length,0);
+  const stranger=await setup({auth:{ok:false}}).route.GET(request(),ctx);
+  assert.equal(stranger.status,403);
+  assert.doesNotMatch(await stranger.text(),/href=/);
+});
