@@ -55,6 +55,8 @@ export default async function SessionPreparationPage({ params }: { params: Promi
           ? <a href={`/agent/daily/session-dossiers/${encodeURIComponent(id)}/kit-secours?format=version`}>Télécharger la version conservée ↓</a> : null}
         {kitQueue?.data
           ? <a href={`/agent/daily/session-dossiers/${encodeURIComponent(id)}/kit-secours/accord`}>Vérifier les formateurs et approuver les e-mails du kit →</a> : null}
+        {isOwnerLil(auth.email) && process.env.SELEN_ATTENDANCE_STUDIO_REVIEW_ENABLED === "true" && (process.env.SELEN_ATTENDANCE_REVIEW_SIGNING_KEY?.length ?? 0) >= 32
+          ? <Link href={`/agent/daily/session-dossiers/${encodeURIComponent(id)}/relances`}>Vérifier les relances d’émargement →</Link> : null}
         <Link href={`/agent/daily/session-dossiers/${id}/evaluation`}>Évaluation finale des acquis →</Link>
         <Link href={`/agent/daily/session-dossiers/${id}/satisfaction`}>Satisfaction et retours →</Link>
       </nav>
@@ -74,3 +76,4 @@ export default async function SessionPreparationPage({ params }: { params: Promi
     </section>
   </>;
 }
+
