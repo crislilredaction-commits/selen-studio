@@ -25,6 +25,15 @@ function reply(body: string, status = 200, html = false) {
     "Content-Type":html ? "text/html; charset=utf-8":"text/plain; charset=utf-8"}});
 }
 
+function reviewAgain(id:string) {
+  const list = `/agent/daily/session-dossiers/${encodeURIComponent(id)}/relances`;
+  return reply(`<!doctype html><html lang="fr"><meta charset="utf-8"><title>Aperçu de relance indisponible</title><main>
+    <h1>Cet aperçu n’est plus disponible</h1>
+    <p>Il a expiré ou a changé. Aucun nouvel accord n’a été enregistré et aucun e-mail n’a été envoyé par cette action.</p>
+    <p><a href="${list}">Revenir aux aperçus de la session</a></p>
+  </main></html>`, 409, true);
+}
+
 async function smallForm(req:Request) {
   if (req.headers.get("content-type")?.split(";")[0] !== "application/x-www-form-urlencoded") return null;
   const reader = req.body?.getReader();
@@ -76,14 +85,14 @@ async function handle(req:Request,ctx:Context,approve:boolean) {
       !email.test(x.to_email) || typeof x.subject!=="string" || typeof x.display_text!=="string" ||
       /https?:|\/daily\/portail\//i.test(x.display_text) || /[\r\n]/.test(x.subject) ||
       !(Date.parse(x.expires_at)>Date.now()))
-      return reply("Aperçu introuvable, modifié ou expiré.",409);
+      return reviewAgain(id);
     const proof = createHmac("sha256",key).update(JSON.stringify([
       "studio-attendance-review-v1",auth.userId,x.id,x.organisation_id,x.session_id,x.slot_id,x.recipient_role,
       x.recipient_id,x.digest,x.from_email,x.to_email,x.subject,x.display_text,x.expires_at,
     ])).digest("hex");
     if (approve) {
       if (!posted || !timingSafeEqual(Buffer.from(proof,"hex"),Buffer.from(posted,"hex")))
-        return reply("L’aperçu a changé. Relisez le message avant de l’approuver.",409);
+        return reviewAgain(id);
       const recorded = await db.rpc("record_daily_attendance_reminder_approval",{
         p_org:x.organisation_id,p_session:x.session_id,p_slot:x.slot_id,p_role:x.recipient_role,
         p_recipient:x.recipient_id,p_digest:x.digest,p_actor:auth.userId,

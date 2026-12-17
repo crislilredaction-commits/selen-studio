@@ -25,7 +25,7 @@ export default async function AttendanceReminderReviews({params}:{params:Promise
     return <main style={{maxWidth:960,margin:"2rem auto",padding:"1rem"}}>
       <Link href={`/agent/daily/session-dossiers/${encodeURIComponent(id)}`}>← Retour à la session</Link>
       <h1>Relances d’émargement à vérifier</h1>
-      <p>Consultez chaque message avant d’enregistrer un accord. Cet écran n’envoie aucun e-mail.</p>
+      <p>Consultez chaque message avant d’enregistrer un accord. Un aperçu est valable 30 minutes. S’il expire, revenez ici pour ouvrir la dernière version disponible. Cet écran n’envoie aucun e-mail.</p>
       {!previews?.length?<p>Aucun aperçu en cours pour cette session.</p>:<ul>{previews.map(review=><li key={review.id}>
         <Link href={`/agent/daily/session-dossiers/${encodeURIComponent(id)}/relances/accord?revision=${encodeURIComponent(review.id)}`}>
           {review.subject} · {review.recipient_role==="trainer"?"Formateur":"Apprenant"}
