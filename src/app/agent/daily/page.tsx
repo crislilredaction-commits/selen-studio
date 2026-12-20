@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isOwnerLil } from "@/lib/ownerLil";
 import { DailyDashboardStatus } from "./DailyDashboardStatus";
 import ManualDailyTaskDisposition from "@/components/daily/ManualDailyTaskDisposition";
 import { createSupabaseAdminClient } from "@/lib/server/supabaseAdmin";
@@ -199,7 +200,7 @@ export default async function AgentDailyPage({ searchParams }: Props) {
       <div style={s.counters}><div className="daily-counter" style={s.counter}><strong>{urgentCount}</strong><span>urgences</span></div><div className="daily-counter" style={s.counter}><strong>{tasks.length}</strong><span>tâches</span></div><div className="daily-counter" style={s.counter}><strong>{followups.length}</strong><span>relances</span></div></div>
     </header>
 
-    <SelenCard style={s.controlCard}><strong>Contrôles qualité complémentaires</strong><p style={s.ruleText}>Les files de pilotage restent limitées aux interventions et relances, sans rendre inaccessibles les écrans de contrôle V1.</p><div style={s.controlLinks}><Link href="/agent/daily/candidatures" style={s.secondary}>Candidatures à analyser</Link><Link href="/agent/daily/revues-formateurs" style={s.secondary}>Bilan annuel des compétences formateurs</Link><Link href="/agent/daily/procedures-internes" style={s.secondary}>Procédures internes</Link><Link href="/agent/daily/reclamations" style={s.secondary}>Réclamations & suggestions</Link><Link href="/agent/daily/suivi-sessions" style={s.secondary}>Suivi sessions & incidents</Link><Link href="/agent/daily/escalations" style={s.secondary}>Escalades admin</Link></div></SelenCard>
+    <SelenCard style={s.controlCard}><strong>Contrôles qualité complémentaires</strong><p style={s.ruleText}>Les files de pilotage restent limitées aux interventions et relances, sans rendre inaccessibles les écrans de contrôle V1.</p><div style={s.controlLinks}><Link href="/agent/daily/candidatures" style={s.secondary}>Candidatures à analyser</Link><Link href="/agent/daily/revues-formateurs" style={s.secondary}>Bilan annuel des compétences formateurs</Link><Link href="/agent/daily/procedures-internes" style={s.secondary}>Procédures internes</Link><Link href="/agent/daily/reclamations" style={s.secondary}>Réclamations & suggestions</Link><Link href="/agent/daily/suivi-sessions" style={s.secondary}>Suivi sessions & incidents</Link><Link href="/agent/daily/escalations" style={s.secondary}>Escalades admin</Link>{process.env.SELEN_ATTENDANCE_CERTIFICATE_STAGE_ENABLED === "true" && isOwnerLil(auth.email) ? <Link href="/agent/daily/attendance-certificates" style={s.secondary}>Attestations de présence</Link> : null}</div></SelenCard>
 
 
     {organisationOverview.totalOrganisations > 1 ? <SelenCard style={s.overviewCard}>
