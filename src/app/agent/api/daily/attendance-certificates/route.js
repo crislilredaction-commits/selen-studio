@@ -16,11 +16,25 @@ async function auth(req){
  const a=await requireLilOwner();
  if(!a.ok)return op({error:'Compte propriétaire Studio requis.'},a.status);
  const allowed=await getDailyOrganisationIdsForAgent(a.email);
- return {admin:createSupabaseAdminClient(),allowed};
+ return {admin:createSupabaseAdminClient(),allowed,ownerId:a.userId};
 }
 function scoped(result){
  if(result.error)throw new Error('Données indisponibles.');
  return result.data??[];
+}
+function ownerEvidence(value,minutes){
+ if(!value||value.confirmed!==true||!['external_record','provider_confirmation','owner_confirmation'].includes(value.kind)||
+    typeof value.reference!=='string'||/[\u0000-\u001f\u007f]/u.test(value.reference))return null;
+ const reference=value.reference.normalize('NFC').trim();
+ if(reference.length<4||reference.length>240)return null;
+ return {confirmed:true,kind:value.kind,reference,minutes};
+}
+function ownerAttendanceEligible(e,session,minutes,plannedHours,today){
+ return e.session_id===session.id&&e.organisation_id===session.organisation_id&&
+    !['declined','cancelled','canceled','abandoned'].includes(e.status)&&
+    !['cancelled','canceled','archived'].includes(session.status)&&session.modality==='presentiel'&&
+    typeof session.start_date==='string'&&typeof session.end_date==='string'&&session.start_date<=session.end_date&&session.end_date<today&&
+    Number.isInteger(minutes)&&minutes>0&&Number.isFinite(plannedHours)&&plannedHours>0&&minutes<=plannedHours*60;
 }
 async function prepare(db,orgId,input,today){
  const org=(await db.from('organisations').select('id,name,legal_name,siret,address,administrative_address,legal_representative_name,legal_representative_email').eq('id',orgId).is('archived_at',null).maybeSingle()).data;
@@ -65,12 +79,14 @@ async function prepare(db,orgId,input,today){
   const formation=formations.find(f=>f.id===session.formation_id);
   const names=(session.trainer_ids??[]).map(id=>trainers.find(t=>t.id===id)?.display_name);
   const minutes=ins.minutes;
+  const manual=ins.owner_evidence, plannedHours=Number(formation?.duration_hours);
+  const proof=manual?ownerAttendanceEligible(e,session,minutes,plannedHours,today):
+   checkHours({e,session,slots:slots.filter(s=>s.session_id===e.session_id),records,minutes,today});
   if(!learner?.first_name||!learner?.last_name||!names.length||names.some(n=>!n)||
-     !Number.isFinite(Number(formation?.duration_hours))||minutes>Number(formation.duration_hours)*60||
-     !checkHours({e,session,slots:slots.filter(s=>s.session_id===e.session_id),records,minutes,today}))return null;
+     !Number.isFinite(plannedHours)||minutes>plannedHours*60||!proof)return null;
   const draft=await makeDraft({org,session:{...session,title:formation.title},learner,trainers:names,minutes,today});
   docs.push({session_id:session.id,enrolment_id:e.id,draft:{label:draft.label,city:draft.city,minutes,source_version:versions.get(e.id)},
-    unsigned_pdf_b64:draft.bytes.toString('base64'),draft_sha:draft.sha});
+    unsigned_pdf_b64:draft.bytes.toString('base64'),draft_sha:draft.sha,...(manual?{owner_evidence:manual}:{})});
  }
  if((await readVersions()).some(([id,v])=>v!==versions.get(id)))return null;
  return {email,signer:matches[0].id,docs};
@@ -85,17 +101,30 @@ export async function POST(req){
     if(size>24000){await reader.cancel();return op({error:'Lot trop volumineux.'},413);}fragments.push(value);}
   let inData;try{inData=JSON.parse(Buffer.concat(fragments).toString('utf8'));}catch{return op({error:'Requête invalide.'},400);}
   const {organisation_id:orgId,items,action}=inData??{};
+  const replace=inData?.replace_batch??null;
+  if(replace!==null&&(typeof replace!=='string'||!uuid.test(replace)))return op({error:'Référence du lot à remplacer invalide.'},400);
   if(!uuid.test(orgId??'')||!scope.allowed.includes(orgId))return hide();
   if(!['preview','stage'].includes(action)||!Array.isArray(items)||items.length<1||items.length>20||
     items.some(x=>!uuid.test(x?.enrolment_id??'')||!Number.isInteger(x?.minutes)||x.minutes<1||x.minutes>6000)||
     new Set(items.map(x=>x.enrolment_id)).size!==items.length)return op({error:'Sélection invalide.'},400);
-  const prepared=await prepare(scope.admin,orgId,items,parDate(new Date()));
+  const normalized=items.map(x=>({enrolment_id:x.enrolment_id,minutes:x.minutes,
+   ...(x.owner_evidence!==undefined?{owner_evidence:ownerEvidence(x.owner_evidence,x.minutes)}:{})
+  }));
+  if(normalized.some(x=>x.owner_evidence===null))return op({error:'Confirmez chaque présence et indiquez sa source vérifiable.'},400);
+  const manual=normalized.some(x=>x.owner_evidence);
+  if(manual&&!uuid.test(scope.ownerId??''))return hide();
+  const prepared=await prepare(scope.admin,orgId,normalized,parDate(new Date()));
   if(!prepared)return op({error:'Présences, heures ou identité du signataire à vérifier. Aucun PDF déposé.'},409);
-  const manifest=pdfHash(JSON.stringify([orgId,prepared.signer,prepared.email,prepared.docs.map(d=>[d.enrolment_id,d.draft_sha,d.draft.source_version])]));
-  if(action==='preview')return op({recipient:prepared.email,manifest,items:prepared.docs.map(d=>({label:d.draft.label,preview:d.unsigned_pdf_b64,sha:d.draft_sha}))});
+  const manifest=pdfHash(JSON.stringify([orgId,prepared.signer,prepared.email,replace,manual?scope.ownerId:null,
+   prepared.docs.map(d=>[d.enrolment_id,d.draft_sha,d.draft.source_version,d.owner_evidence??null]) ]));
+  if(action==='preview')return op({recipient:prepared.email,manifest,items:prepared.docs.map(d=>({label:d.draft.label,preview:d.unsigned_pdf_b64,sha:d.draft_sha,ownerEvidence:Boolean(d.owner_evidence)}))});
   if(inData.reviewed!==true||inData.manifest!==manifest)return op({error:'Le lot a changé. Vérifiez de nouveau les PDF.'},409);
-  const r=await scope.admin.rpc('stage_daily_attestation_batch',{p_org:orgId,p_signer:prepared.signer,p_email:prepared.email,p_items:prepared.docs});
-  if(r.error||!uuid.test(r.data??''))return op({error:'Lot non confirmé ou déjà déposé. Aucun envoi.'},409);
+  const rpc=manual?'stage_daily_attestation_batch_with_owner_evidence':replace?'replace_unsigned_daily_attestation_batch':'stage_daily_attestation_batch';
+  const r=await scope.admin.rpc(rpc,{
+    ...(manual?{p_owner:scope.ownerId,p_old:replace}:replace?{p_old:replace}:{}),
+    p_org:orgId,p_signer:prepared.signer,p_email:prepared.email,p_items:prepared.docs
+  });
+  if(r.error||!uuid.test(r.data??''))return op({error:replace?'Remplacement refusé. Vérifiez la référence, les inscriptions et l’absence de signature. L’ancien lot n’a pas changé.':'Lot non confirmé ou déjà déposé. Aucun envoi.'},409);
   return op({batch:r.data,recipient:prepared.email,link:'https://www.selen-editions.fr/client/daily/attestations/'+r.data,state:'staged'});
  }catch{return op({error:'Préparation indisponible. Aucun envoi.'},500);}
 }
